@@ -18,6 +18,23 @@
       timeout: 5s
       retries: 10
 
+  phpmyadmin:
+    image: phpmyadmin:5.2
+    container_name: pos-phpmyadmin
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+      PMA_USER: pos
+      PMA_PASSWORD: pos
+      MYSQL_ROOT_PASSWORD: root
+      UPLOAD_LIMIT: 64M
+
   backend:
     build:
       context: ./backend
@@ -27,11 +44,13 @@
     working_dir: /var/www/html
     volumes:
       - ./backend:/var/www/html
+      # Docker reaches MySQL through the service name, local CLI uses 127.0.0.1.
+      - ./backend/docker.env:/var/www/html/.env:ro
       - backend_vendor:/var/www/html/vendor
     ports:
       - "8000:8000"
     environment:
-      APP_NAME: POS
+      APP_NAME: Sellio POS
       APP_ENV: local
       APP_KEY: base64:a+Zzps3Dvs+oUr3741oPblIGNovwpGftmIgB8rxBNeQ=
       APP_DEBUG: "true"
@@ -48,7 +67,7 @@
     depends_on:
       db:
         condition: service_healthy
-    command: sh -c "composer install --no-interaction --prefer-dist && php artisan migrate --force && php artisan serve --host=0.0.0.0 --port=8000"
+    command: sh -c "composer install --no-interaction --prefer-dist && php artisan migrate --force && php artisan db:seed --force && php artisan storage:link --force && php artisan serve --host=0.0.0.0 --port=8000"
 
   frontend:
     build:
