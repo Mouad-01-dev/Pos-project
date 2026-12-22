@@ -7,19 +7,15 @@ use Illuminate\Database\Seeder;
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Seed the application database with demo-ready data.
-     *
-     * Run with: php artisan migrate:fresh --seed
+     * Seed the application's database with real MySQL test data.
      */
     public function run(): void
     {
         $this->call([
-            RoleUserSeeder::class,
-            SettingSeeder::class,
+            RoleSeeder::class,
+            UserSeeder::class,
             CatalogSeeder::class,
-            CustomerSeeder::class,
-            LoyaltyRewardSeeder::class,
-            ClientSpaceSeeder::class,
+            SaleSeeder::class,
         ]);
     }
 }

@@ -17,19 +17,6 @@ return new class extends Migration
             $table->string('email')->unique();
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
-
-            // Role-based access control. Extra granular permissions can be
-            // stored in the JSON column without changing the schema again.
-            $table->enum('role', ['admin', 'caissier', 'client'])->default('client')->index();
-            $table->json('permissions')->nullable();
-            $table->boolean('is_active')->default(true)->index();
-
-            // Cashier-specific profile data.
-            $table->string('phone')->nullable();
-            $table->string('avatar_path')->nullable();
-            $table->decimal('max_discount_percent', 5, 2)->default(0);
-            $table->timestamp('last_login_at')->nullable();
-
             $table->rememberToken();
             $table->timestamps();
         });
@@ -55,8 +42,8 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('sessions');
-        Schema::dropIfExists('password_reset_tokens');
         Schema::dropIfExists('users');
+        Schema::dropIfExists('password_reset_tokens');
+        Schema::dropIfExists('sessions');
     }
 };

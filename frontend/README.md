@@ -1,16 +1,33 @@
-# React + Vite
+# Frontend JS (isolé et organisé par acteur)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Ce dossier regroupe tout le JavaScript pur de **SELLIO**, séparé du backend Laravel (`../backend`).
 
-Currently, two official plugins are available:
+## Structure par acteur
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```text
+frontend/
+└── js/
+    ├── app.js                    # Point d'entrée principal (charge shared, admin et cashier)
+    ├── shared/                   # Partagé par tous les acteurs (admin, caissier, stock, client, auth)
+    │   ├── api.js                # Requêtes HTTP via fetch (CSRF, JSON, try/catch)
+    │   ├── utils.js              # escapeHtml, prefersReducedMotion, countUp
+    │   ├── ui.js                 # Thème, toasts, loader, sidebar, dropdowns, modales, mot de passe…
+    │   └── tables.js             # Recherche locale instantanée dans les tableaux
+    ├── guest/                    # Visiteur / page de connexion
+    │   └── welcome.js            # Panneau de connexion, langue, clavier, validation
+    ├── admin/                    # Administrateur uniquement
+    │   ├── dashboard.js          # Compteurs animés et barres de progression
+    │   ├── chart.js              # Graphique des ventes (7/14/30 jours) et infobulles
+    │   └── bulk-delete.js        # Sélection multiple et suppression groupée (produits, utilisateurs)
+    └── cashier/                  # Caissier uniquement
+        └── pos.js                # Caisse POS (catalogue, panier, totaux, checkout)
+```
 
-## React Compiler
+> **Note** : les acteurs **Stock** et **Client** n'ont pas de JS spécifique — ils réutilisent uniquement les fichiers de `shared/` (`ui.js` et `tables.js`).
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Commandes (à lancer depuis `backend/`)
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+```bash
+npm run dev      # Développement avec rechargement à chaud
+npm run build    # Compilation de production dans backend/public/build/
+```

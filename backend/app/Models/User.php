@@ -2,75 +2,46 @@
 
 namespace App\Models;
 
+use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
 {
-    /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable;
+    /** @use HasFactory<UserFactory> */
+    use HasFactory, Notifiable;
 
-    public const ROLE_ADMIN = 'admin';
-
-    public const ROLE_CASHIER = 'caissier';
-
-    public const ROLE_CLIENT = 'client';
-
-    public const ROLES = [self::ROLE_ADMIN, self::ROLE_CASHIER, self::ROLE_CLIENT];
-
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var list<string>
-     */
     protected $fillable = [
+        'role_id',
         'name',
         'email',
         'password',
-        'role',
         'phone',
-        'avatar_path',
-        'permissions',
-        'max_discount_percent',
         'is_active',
-        'last_login_at',
+        'avatar',
     ];
 
-    /**
-     * The attributes that should be hidden for serialization.
-     *
-     * @var list<string>
-     */
     protected $hidden = [
         'password',
         'remember_token',
     ];
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
-            'permissions' => 'array',
-            'max_discount_percent' => 'decimal:2',
             'is_active' => 'boolean',
-            'last_login_at' => 'datetime',
         ];
     }
 
-    public function customer(): HasOne
+    public function role(): BelongsTo
     {
-        return $this->hasOne(Customer::class);
+        return $this->belongsTo(Role::class);
     }
 
     public function sales(): HasMany
@@ -83,60 +54,29 @@ class User extends Authenticatable
         return $this->hasMany(StockMovement::class);
     }
 
-    public function registerShifts(): HasMany
+    public function client(): HasOne
     {
-        return $this->hasMany(RegisterShift::class);
+        return $this->hasOne(Client::class);
     }
 
-    public function purchaseOrders(): HasMany
+    public function activityLogs(): HasMany
     {
-        return $this->hasMany(PurchaseOrder::class);
+        return $this->hasMany(ActivityLog::class);
     }
 
-    public function notifications(): HasMany
+    public function hasRole(string ...$slugs): bool
     {
-        return $this->hasMany(Notification::class);
+        return $this->role !== null && in_array($this->role->slug, $slugs, true);
     }
 
-    public function feedback(): HasMany
+    public function dashboardRoute(): string
     {
-        return $this->hasMany(Feedback::class);
-    }
-
-    public function scopeRole($query, string $role)
-    {
-        return $query->where('role', $role);
-    }
-
-    public function scopeActive($query)
-    {
-        return $query->where('is_active', true);
-    }
-
-    public function isAdmin(): bool
-    {
-        return $this->role === self::ROLE_ADMIN;
-    }
-
-    public function isCashier(): bool
-    {
-        return $this->role === self::ROLE_CASHIER;
-    }
-
-    public function isClient(): bool
-    {
-        return $this->role === self::ROLE_CLIENT;
-    }
-
-    /**
-     * Admins bypass granular permissions; everyone else checks the JSON list.
-     */
-    public function hasPermission(string $permission): bool
-    {
-        if ($this->isAdmin()) {
-            return true;
-        }
-
-        return in_array($permission, $this->permissions ?? [], true);
+        return match ($this->role?->slug) {
+            'admin' => route('admin.dashboard'),
+            'cashier' => route('cashier.dashboard'),
+            'stock_manager' => route('stock.dashboard'),
+            'client' => route('client.dashboard'),
+            default => route('login'),
+        };
     }
 }

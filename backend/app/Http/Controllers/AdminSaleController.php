@@ -3,77 +3,71 @@
 namespace App\Http\Controllers;
 
 use App\Models\Sale;
-use App\Services\ReceiptService;
-use App\Services\SaleService;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminSaleController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(Request $request)
     {
-        $sales = Sale::query()
-            ->when($request->filled('from'), fn ($query) => $query->whereDate('created_at', '>=', $request->query('from')))
-            ->when($request->filled('to'), fn ($query) => $query->whereDate('created_at', '<=', $request->query('to')))
-            ->when($request->filled('status'), fn ($query) => $query->where('status', $request->query('status')))
-            ->when($request->filled('cashier_id'), fn ($query) => $query->where('user_id', $request->query('cashier_id')))
-            ->when($request->filled('search'), fn ($query) => $query->where('invoice_number', 'like', '%'.$request->query('search').'%'))
-            ->with(['user:id,name', 'customer:id,name', 'items', 'payments'])
-            ->latest()
-            ->paginate(15)
-            ->withQueryString();
+        $filters = $request->validate([
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date'],
+        ]);
 
-        return response()->json($sales);
+        $query = Sale::with(['client', 'cashier']);
+
+        if (! empty($filters['from'])) {
+            $query->whereDate('sold_at', '>=', $filters['from']);
+        }
+
+        if (! empty($filters['to'])) {
+            $query->whereDate('sold_at', '<=', $filters['to']);
+        }
+
+        $sales = $query->latest('sold_at')->paginate(15)->withQueryString();
+        $revenue = (float) Sale::where('status', 'completed')->sum('total');
+        $count = Sale::count();
+        $average = $count > 0 ? $revenue / $count : 0;
+
+        return view('admin.sales.index', compact('sales', 'revenue', 'count', 'average'));
     }
 
-    public function show(Sale $sale): JsonResponse
+    public function show(Sale $sale)
     {
-        return response()->json([
-            'data' => $sale->load(['items', 'payments', 'customer', 'user', 'shift']),
-        ]);
+        $sale->load(['items.product', 'payments', 'client', 'cashier']);
+
+        return view('admin.sales.show', compact('sale'));
     }
 
-    /**
-     * @return Response|StreamedResponse
-     */
-    public function receipt(Sale $sale, ReceiptService $receiptService)
+    public function invoice(Sale $sale)
     {
-        $receipt = $receiptService->generate($sale);
+        $sale->load(['items.product', 'payments', 'client', 'cashier']);
 
-        return response($receipt['content'], 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="'.$receipt['filename'].'"',
-            'Cache-Control' => 'private, no-store',
-        ]);
+        return view('admin.sales.invoice', compact('sale'));
     }
 
-    public function cancel(Request $request, Sale $sale, SaleService $saleService): JsonResponse
+    public function revenue()
     {
-        $data = $request->validate([
-            'reason' => ['required', 'string', 'min:5', 'max:500'],
-        ]);
-
-        $updated = $saleService->reverse($sale, 'cancel', $request->user(), $data['reason']);
-
-        return response()->json([
-            'message' => 'Sale cancelled; stock restored.',
-            'data' => $updated,
-        ]);
+        return response()->json($this->dailyRevenue());
     }
 
-    public function refund(Request $request, Sale $sale, SaleService $saleService): JsonResponse
+    private function dailyRevenue(): array
     {
-        $data = $request->validate([
-            'reason' => ['required', 'string', 'min:5', 'max:500'],
-        ]);
+        $rows = Sale::selectRaw('DATE(sold_at) as day, COUNT(*) as sales, SUM(total) as amount')
+            ->where('sold_at', '>=', now()->subDays(6)->startOfDay())
+            ->groupBy('day')
+            ->orderBy('day')
+            ->get()
+            ->keyBy('day');
 
-        $updated = $saleService->reverse($sale, 'refund', $request->user(), $data['reason']);
+        return collect(range(6, 0))->map(function (int $back) use ($rows): array {
+            $date = now()->subDays($back);
+            $row = $rows->get($date->toDateString());
 
-        return response()->json([
-            'message' => 'Sale refunded; stock and payments updated.',
-            'data' => $updated,
-        ]);
+            return [
+                'label' => $date->format('d/m'),
+                'amount' => (float) ($row->amount ?? 0),
+            ];
+        })->all();
     }
 }

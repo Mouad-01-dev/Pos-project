@@ -1,59 +1,198 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# SELLIO — Application POS web
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+SELLIO est un point de vente web complet developpe avec **Laravel 12**, **Blade**, **Tailwind CSS 4**, **Font Awesome** et **JavaScript natif**. Le projet est concu autour de quatre acteurs : administrateur, caissier, gestionnaire de stock et client.
 
-## About Laravel
+> Aucun framework frontend (React, Vue, Angular) n'est utilise. Toute l'interface est en Blade et les interactions sont ecrites en JavaScript natif (Fetch API, Promises, async/await, try/catch).
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Sommaire
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- [Pile technique](#pile-technique)
+- [Installation locale](#installation-locale)
+- [Base de donnees](#base-de-donnees)
+- [Comptes de demonstration](#comptes-de-demonstration)
+- [Architecture](#architecture)
+- [Matrice des permissions](#matrice-des-permissions)
+- [Routes et fonctionnalites](#routes-et-fonctionnalites)
+- [Securite](#securite)
+- [Tests](#tests)
+- [Depannage](#depannage)
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Pile technique
 
-## Learning Laravel
+| Composant | Version / choix |
+|---|---|
+| PHP | 8.2.12 |
+| Laravel | 12.77.0 |
+| MySQL | XAMPP, `root` sans mot de passe |
+| Tailwind CSS | 4 (via `@tailwindcss/vite`) |
+| Vite | 7.3.8 |
+| Node.js | 26.15.0 / npm 11.21.3 |
+| Frontend | Blade, JavaScript natif, Font Awesome |
+| Sessions | `database` |
+| Tests | PHPUnit 11, MySQL `sellio_test` |
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+Palette SELLIO : `#102A43` (texte), `#0B5DEB` (primaire), `#FFFFFF`, `#F3F6FA` (fond), `#64748B` (secondaire). Logos dans `public/brand/`.
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+**Devise :** tous les montants sont affichés en **dirham marocain (MAD)** avec deux décimales, via l'assistant `money()` (`app/helpers.php`) côté Blade et `Intl.NumberFormat('fr-FR', { currency: 'MAD' })` côté JavaScript. Le logo SELLIO est agrandi dans la barre latérale de l'administration (`h-16`).
 
-## Laravel Sponsors
+## Installation locale
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+```bash
+cd backend
+composer install
+npm install
+cp .env.example .env
+php artisan key:generate      # uniquement si APP_KEY est absente
+php artisan migrate:fresh --seed
+npm run build
+php artisan serve
+```
 
-### Premium Partners
+Application : `http://127.0.0.1:8000`
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+Si XAMPP est installe ailleurs, ajuster les chemins MySQL dans la configuration locale. Le serveur MySQL doit etre demarre avant `migrate:fresh --seed`.
 
-## Contributing
+## Base de donnees
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Base principale : `sellio_db` (MySQL). Base de tests : `sellio_test`.
 
-## Code of Conduct
+Tables metier :
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+| Table | Role |
+|---|---|
+| `roles` | 4 roles : admin, cashier, stock_manager, client |
+| `users` | Comptes de connexion, lies a un role |
+| `categories` | Categories de produits |
+| `products` | Catalogue, prix, stock, seuil d'alerte, code-barres |
+| `clients` | Fiches client (liees a un compte utilisateur) |
+| `sales` | Ventes (numero de facture, totaux, statut) |
+| `sale_details` | Lignes de vente |
+| `payments` | Paiements (especes, carte, mobile, etc.) |
+| `stock_movements` | Entrees/sorties/ajustements de stock |
+| `activity_logs` | Journal des actions sensibles |
+| `settings` | Parametres applicatifs persists |
 
-## Security Vulnerabilities
+Donnees apres seed : `roles=4`, `users=9`, `clients=6`, `products=40`, `sales=14`, `details=34`, `payments=14`, `movements=34`.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Les modeles Eloquent sont partages (`app/Models`, 11 classes) et les seeders/factories se trouvent dans `database/seeders` et `database/factories`.
 
-## License
+## Comptes de demonstration
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+| Role | Email | Mot de passe |
+|---|---|---|
+| Administrateur | `admin@sellio.test` | `admin12345` |
+| Caissier | `cashier@sellio.test` | `cashier123` |
+| Gestionnaire de stock | `stock@sellio.test` | `stock12345` |
+| Client | Inscription libre via `/register` | — |
+
+Chaque role est redirige vers son propre tableau de bord apres connexion.
+
+## Architecture
+
+### Controleurs (17 metier + 1 authentification)
+
+| Acteur | Controleurs |
+|---|---|
+| Admin (5) | `AdminDashboardController`, `AdminCatalogController`, `AdminUserController`, `AdminStockController`, `AdminSaleController` |
+| Caissier (3) | `CashierDashboardController`, `CashierPosController`, `CashierSaleController` |
+| Stock (4) | `StockDashboardController`, `StockProductController`, `StockMovementController`, `StockAlertController` |
+| Client (4) | `ClientDashboardController`, `ClientCatalogController`, `ClientPurchaseController`, `ClientProfileController` |
+| Commun | `AuthController`, `Controller` |
+
+La logique de catalogue commune est factorisee dans le trait `app/Http/Controllers/Concerns/ManagesCatalog.php`. La logique de vente est centralisee dans `app/Services/SaleService.php`.
+
+### Vues (47 fichiers Blade)
+
+- `resources/views/layouts` : `app.blade.php`, `auth.blade.php`
+- `resources/views/partials` : `sidebar`, `navbar`, `floating-toolbar`
+- `resources/views/components` : `stat-card`, `skeleton`, `empty-state`, `progress`, `modal`
+- `resources/views/auth` : connexion, inscription
+- `resources/views/admin` : dashboard, catalogue, utilisateurs, stock, ventes, factures, journaux, parametres
+- `resources/views/cashier` : dashboard, POS, ventes, ticket, facture
+- `resources/views/stock` : dashboard, produits, categories, mouvements, alertes, demandes
+- `resources/views/client` : dashboard, catalogue, achats, facture, profil
+
+### Modules JavaScript natifs
+
+| Fichier | Responsabilite |
+|---|---|
+| `resources/js/modules/api.js` | Client Fetch, CSRF automatique, gestion des erreurs 422 |
+| `resources/js/modules/ui.js` | Theme clair/sombre, toasts, skeletons, validation, hold-to-confirm, swipe |
+| `resources/js/modules/tables.js` | Recherche locale, selection multiple, suppression groupee (`Promise.allSettled`) |
+| `resources/js/modules/pos.js` | Recherche asynchrone, panier, scanner code-barres, checkout JSON |
+| `resources/js/modules/dynamic.js` | Compteurs animes, graphique SVG natif, chargement parallele |
+
+## Matrice des permissions
+
+| Route | Admin | Caissier | Stock | Client |
+|---|:---:|:---:|:---:|:---:|
+| `/admin/*` | ✅ | ❌ | ❌ | ❌ |
+| `/cashier/*` | ❌ | ✅ | ❌ | ❌ |
+| `/stock-manager/*` | ❌ | ❌ | ✅ | ❌ |
+| `/client/*` | ❌ | ❌ | ❌ | ✅ |
+| `/admin/chart` (JSON) | ✅ | ❌ | ❌ | ❌ |
+| `/cashier/pos/search` (JSON) | ❌ | ✅ | ❌ | ❌ |
+
+Le middleware `role` (`app/Http/Middleware/RoleMiddleware.php`) verifie le role **cote serveur** et applique un `403` en cas d'acces refuse. Un utilisateur inactif est deconnecte et redirige vers `/login`.
+
+## Routes et fonctionnalites
+
+69 routes nommees sont definies dans `routes/web.php`. Points d'entree principaux :
+
+- `GET /` → redirection vers `/login` (ou le dashboard de l'utilisateur connecte)
+- `POST /login`, `POST /register`, `POST /logout`
+- Admin : `admin.dashboard`, `admin.products.*`, `admin.categories.*`, `admin.users.*`, `admin.stock.index`, `admin.movements.index`, `admin.sales.*`, `admin.settings`, `admin.logs`, `admin.chart`
+- Caissier : `cashier.dashboard`, `cashier.pos`, `cashier.pos.search`, `cashier.pos.checkout`, `cashier.sales.*`, `cashier.sales.receipt`, `cashier.sales.invoice`
+- Stock : `stock.dashboard`, `stock.products.*`, `stock.categories.*`, `stock.movements.*`, `stock.alerts.index`, `stock.demand`
+- Client : `client.dashboard`, `client.catalog.*`, `client.purchases.*`, `client.purchases.invoice`, `client.profile.edit`, `client.profile.update`, `client.profile.password`
+
+Les ventes utilisent une transaction MySQL avec `lockForUpdate()` sur les produits : le stock est decremente de facon atomique et les prix sont toujours relus depuis MySQL, jamais depuis le navigateur.
+
+## Securite
+
+- Mots de passe hashes avec `Hash::make` (Bcrypt).
+- Protection CSRF sur toutes les requetes d'ecriture (419 sans token).
+- Validation serveur systematique via `Request::validate` / `Rule`.
+- Transactions MySQL et verrouillage `lockForUpdate()` pour le stock.
+- Isolation des donnees client : un client ne peut voir que ses propres achats et factures (403 sinon).
+- Journalisation des actions dans `activity_logs`.
+- Controle d'acces par middleware, pas uniquement par l'interface.
+
+## Tests
+
+La configuration PHPUnit (`phpunit.xml`) utilise une vraie base MySQL `sellio_test` et `RefreshDatabase`.
+
+```bash
+php artisan test
+```
+
+Suite actuelle : **30 tests, 229 assertions, 100% reussis**.
+
+Couverture :
+
+| Fichier | Verifications |
+|---|---|
+| `tests/Feature/AuthenticationTest.php` | Pages publiques, redirection par role, identifiants invalides, compte inactif, inscription |
+| `tests/Feature/RoleAccessTest.php` | Acces autorise/interdit pour chaque role, endpoints JSON, utilisateur inactif |
+| `tests/Feature/CatalogManagementTest.php` | CRUD categories/produits, validation, slug unique, produit non supprimable si vendu, gestionnaire de stock |
+| `tests/Feature/PointOfSaleTest.php` | Recherche POS, checkout atomique, prix serveur, stock insuffisant, panier vide, ticket/facture, remises |
+| `tests/Feature/ClientIsolationTest.php` | Achats propres, facture propre, acces refuse aux ventes d'autrui, mise a jour profil/mot de passe |
+| `tests/Unit/ExampleTest.php` | Sanity check |
+
+Verifications supplementaires effectuees : smoke test HTTP des 37 pages (tous roles en 200), test fonctionnel de checkout (201, vente creee, stock decremente), refus 422 pour stock insuffisant, 403 sur isolation client.
+
+## Depannage
+
+| Symptome | Cause probable | Solution |
+|---|---|---|
+| `SQLSTATE[HY000] [2002]` | MySQL arrete | Demarrer XAMPP / MySQL |
+| `Unknown database 'sellio_db'` | Base absente | `mysql -u root -e "CREATE DATABASE sellio_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"` puis `php artisan migrate:fresh --seed` |
+| Pages blanches ou CSS absent | Assets non compiles | `npm install && npm run build` |
+| `CSRF token mismatch` (419) | Token manquant/expire | Recharger la page, verifier que les cookies sont autorises |
+| `419` en test HTTP | Token CSRF absent | Utiliser le token de session ou desactiver CSRF uniquement dans le harnais de test |
+| Erreurs Blade apres modification | Cache de vues | `php artisan view:clear` |
+| Tests qui echouent sur `sellio_test` | Schema residuel | `DROP DATABASE sellio_test; CREATE DATABASE sellio_test;` puis relancer `php artisan test` |
+
+## Etat du projet
+
+Phases 1 (analyse), 2 (backend), 3 (frontend) et 4 (tests + documentation) terminees. Les changements ne sont pas encore commites.

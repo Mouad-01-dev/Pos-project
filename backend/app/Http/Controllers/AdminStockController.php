@@ -2,98 +2,82 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
 use App\Models\Product;
 use App\Models\StockMovement;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 class AdminStockController extends Controller
 {
-    /**
-     * Current stock levels, optionally limited to low-stock products.
-     */
-    public function index(Request $request): JsonResponse
+    public function index(Request $request)
     {
-        $products = Product::with('category')
-            ->search($request->query('search'))
-            ->when($request->boolean('low_stock'), fn ($query) => $query->lowStock())
-            ->when($request->boolean('tracked_only'), fn ($query) => $query->where('track_stock', true))
-            ->orderBy('stock_quantity')
-            ->paginate(20)
-            ->withQueryString();
+        $filter = $request->validate(['filter' => ['nullable', 'in:all,low,out']])['filter'] ?? 'all';
 
-        return response()->json($products);
-    }
+        $query = Product::with('category');
 
-    /**
-     * Auditable movement history.
-     */
-    public function movements(Request $request): JsonResponse
-    {
-        $movements = StockMovement::with(['product:id,name,barcode', 'user:id,name'])
-            ->when($request->filled('product_id'), fn ($query) => $query->where('product_id', $request->query('product_id')))
-            ->when($request->filled('type'), fn ($query) => $query->where('type', $request->query('type')))
-            ->when($request->filled('from'), fn ($query) => $query->whereDate('created_at', '>=', $request->query('from')))
-            ->when($request->filled('to'), fn ($query) => $query->whereDate('created_at', '<=', $request->query('to')))
-            ->latest()
-            ->paginate(20)
-            ->withQueryString();
-
-        return response()->json($movements);
-    }
-
-    /**
-     * Manual adjustment: signed quantity, logged atomically with the new level.
-     */
-    public function adjust(Request $request): JsonResponse
-    {
-        $data = $request->validate([
-            'product_id' => ['required', 'exists:products,id'],
-            'type' => ['required', 'in:adjustment,return,cancellation'],
-            'quantity' => ['required', 'integer', 'between:-100000,100000'],
-            'note' => ['nullable', 'string', 'max:500'],
-        ]);
-
-        if ((int) $data['quantity'] === 0) {
-            throw ValidationException::withMessages(['quantity' => ['The quantity change cannot be zero.']]);
+        if ($filter === 'low') {
+            $query->lowStock();
+        } elseif ($filter === 'out') {
+            $query->outOfStock();
         }
 
-        $result = DB::transaction(function () use ($data, $request) {
-            /** @var Product $product */
-            $product = Product::whereKey($data['product_id'])->lockForUpdate()->firstOrFail();
-            $before = (int) $product->stock_quantity;
-            $after = $before + (int) $data['quantity'];
+        $products = $query->orderBy('stock_quantity')->paginate(15)->withQueryString();
+        $lowCount = Product::lowStock()->count();
+        $outCount = Product::outOfStock()->count();
+        $value = (float) DB::table('products')->sum(DB::raw('price * stock_quantity'));
 
-            if ($after < 0) {
-                throw ValidationException::withMessages([
-                    'quantity' => ["Stock cannot become negative (current: {$before})."],
-                ]);
-            }
+        return view('admin.stock.index', compact('products', 'lowCount', 'outCount', 'value', 'filter'));
+    }
 
-            $product->update(['stock_quantity' => $after]);
+    public function movements()
+    {
+        $movements = StockMovement::with(['product', 'user'])->latest()->paginate(20);
 
-            $movement = StockMovement::create([
-                'product_id' => $product->id,
-                'user_id' => $request->user()->id,
-                'type' => $data['type'],
-                'quantity' => (int) $data['quantity'],
-                'quantity_before' => $before,
-                'quantity_after' => $after,
-                'reference_type' => 'manual',
-                'note' => $data['note'] ?? null,
-            ]);
+        return view('admin.stock.movements', compact('movements'));
+    }
 
-            return [$product->load('category'), $movement];
-        });
-
-        return response()->json([
-            'message' => 'Stock adjusted successfully.',
-            'data' => [
-                'product' => $result[0],
-                'movement' => $result[1],
-            ],
+    public function adjust(Request $request, Product $product)
+    {
+        $data = $request->validate([
+            'type' => ['required', 'in:in,out,adjustment'],
+            'quantity' => ['required', 'integer'],
+            'reason' => ['nullable', 'string', 'max:255'],
+            'reference' => ['nullable', 'string', 'max:100'],
         ]);
+
+        if ($data['type'] !== 'adjustment' && $data['quantity'] < 1) {
+            return back()->withErrors(['quantity' => 'La quantité doit être positive.'])->withInput();
+        }
+
+        try {
+            DB::transaction(fn () => StockMovement::create([
+                'product_id' => $product->id,
+                'user_id' => auth()->id(),
+                'type' => $data['type'],
+                'quantity' => $data['quantity'],
+                'reason' => $data['reason'] ?? null,
+                'reference' => $data['reference'] ?? null,
+            ]));
+        } catch (RuntimeException $exception) {
+            return back()->withErrors(['quantity' => $exception->getMessage()])->withInput();
+        }
+
+        ActivityLog::record('stock.adjust', 'stock', 'Ajustement stock : '.$product->name);
+
+        return back()->with('success', 'Mouvement de stock enregistré.');
+    }
+
+    public function updateThreshold(Request $request, Product $product)
+    {
+        $data = $request->validate([
+            'alert_threshold' => ['required', 'integer', 'min:0'],
+        ]);
+
+        $product->update($data);
+        ActivityLog::record('stock.threshold', 'stock', 'Seuil modifié pour '.$product->name);
+
+        return back()->with('success', 'Seuil d\'alerte mis à jour.');
     }
 }

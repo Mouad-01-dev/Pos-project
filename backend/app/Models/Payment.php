@@ -10,22 +10,12 @@ class Payment extends Model
 {
     use HasFactory;
 
-    protected $fillable = [
-        'sale_id',
-        'method',
-        'amount',
-        'reference',
-        'status',
-        'paid_at',
-    ];
+    protected $fillable = ['sale_id', 'method', 'amount', 'reference', 'status', 'paid_at'];
 
-    protected function casts(): array
-    {
-        return [
-            'amount' => 'decimal:2',
-            'paid_at' => 'datetime',
-        ];
-    }
+    protected $casts = [
+        'amount' => 'decimal:2',
+        'paid_at' => 'datetime',
+    ];
 
     public function sale(): BelongsTo
     {

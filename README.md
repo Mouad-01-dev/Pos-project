@@ -1,200 +1,54 @@
-# Sellio POS
+# SELLIO
 
-A role-based Point of Sale web application: React (Vite + Tailwind) on the front, Laravel 12 REST API with Sanctum on the back, MySQL for storage.
+Application web POS (Point of Sale) complete, developpee avec **Laravel 12 + Blade + Tailwind CSS 4 + JavaScript natif** et une base **MySQL** reelle.
 
-> Build status: **Steps 1–5 complete — database, authentication, cashier POS, admin back office, analytics/reporting and client space.**
->
-> See [docs/report.md](docs/report.md) for the full validation record.
+> Le code applicatif se trouve exclusivement dans `backend/`. Le dossier `logo/` contient les logos SELLIO utilises dans l'interface.
 
-## Features delivered
-
-### Step 1 — database & authentication
-
-- Full database schema with migrations and demo seeders.
-- Sanctum bearer-token login, registration, logout and password change.
-- Role middleware for `admin`, `caissier` and `client`.
-- Branded animated login using `images/Sellio.png`.
-- Light/dark theme and English / French / Arabic translations (with RTL).
-- Protected routes, role-based sidebar, reusable UI components.
-
-### Step 2 — cashier point of sale
-
-- Product grid with name/barcode search and category filters; promotions and stock badges.
-- Cart with quantities, customer selection (loyalty), cashier discount limit and live tax/total.
-- Cash/card checkout: server-side totals, max discount enforcement, atomic stock decrement and movement log, receipt PDF, loyalty points.
-- Held sales (park/resume/delete) and sale history with filters plus cancel/refund requests.
-- Register shifts: open, automatic open on first sale, close with cash count and difference.
-- All cashier APIs are `auth:sanctum` + `role:caissier`; receipts and sale detail are owner-scoped.
-
-### Step 3 — admin back office
-
-- Product catalogue: create/edit/delete products, promotions, barcodes, low-stock thresholds and image upload.
-- Categories and suppliers CRUD with delete guards when records are referenced elsewhere.
-- Stock overview with low-stock filters, audited manual adjustments and a movement history.
-- Purchase orders with line items, partial receiving, automatic stock increases and `purchase` movement logs.
-- Customer loyalty supervision (signed point adjustments) and users/roles management (self-deactivation blocked).
-- Store settings for identity, currency, tax, receipt format and loyalty rate.
-- All 32 admin APIs are `auth:sanctum` + `role:admin`; lists use server-side filters and pagination.
-- Admin screens are translated in EN/FR/AR, support dark mode and respect reduced-motion preferences.
-
-### Step 4 — dashboard & reporting
-
-- Admin dashboard: today's revenue/sales, average basket, low-stock count, active cashiers, 14-day revenue area chart, payment split, top products, recent sales and low-stock alerts.
-- Reports screen: configurable daily/weekly/monthly range with revenue, best sellers and cashier performance; CSV, Excel (XLSX) and PDF exports.
-- Sales supervision: paginated all-sales table with filters, sale detail, receipt reprint, and guarded cancel/refund actions that restore stock, log movements and reverse loyalty/payment/register effects in one transaction.
-- Cashier change-request queue: approve or reject cancel/refund requests; approval applies the same transactional reversal.
-- Dependency-free PDF and XLSX writers; no new Composer packages required.
-- 12 additional admin routes (44 total) remain under `auth:sanctum` + `role:admin`.
-
-### Step 5 — client space
-
-- Client dashboard with loyalty KPIs, recent purchases, active promotions count, notifications and editable profile.
-- Paginated own purchase history with date/status filters and ownership-checked PDF receipts.
-- Loyalty area with tier progress (`bronze` / `silver` / `gold`) and active rewards; tiers stay in sync after sales, reversals and admin adjustments.
-- Current promotions built from active products with a valid promotion window and `compare_at_price`.
-- Feedback submission/history and client notifications with mark-as-read.
-- 11 client routes under `auth:sanctum` + `role:client`; all data is scoped to the authenticated customer.
-
-## Demo accounts
-
-After seeding, use the **Demo accounts** buttons on the login page, or type:
-
-| Role | Email | Password |
-|---|---|---|
-| Admin | `admin@sellio.test` | `Admin@12345` |
-| Cashier | `cashier@sellio.test` | `Cashier@12345` |
-| Client | `client@sellio.test` | `Client@12345` |
-
-## Quick start with Docker
-
-Prerequisite: Docker Desktop with Compose v2.
-
-```bash
-docker compose up --build
-```
-
-- Frontend: http://localhost:5173
-- Backend API: http://localhost:8000/api
-- phpMyAdmin: http://localhost:8080 (server `db`, user `pos`, password `pos`; root login `root` / `root` also works)
-- MySQL: `localhost:3306` (database `pos`, user `pos`, password `pos`, root `root`)
-
-CLI equivalent:
-
-```bash
-docker compose exec db mysql -h 127.0.0.1 -upos -ppos pos
-```
-
-The backend container installs Composer dependencies, runs `migrate --force`, seeds the demo data (`db:seed --force`), links public storage (`storage:link --force`), then serves Laravel. Product image uploads are served from `/storage/products/...`. It uses `backend/docker.env` (MySQL host `db`) instead of the host `backend/.env` (MySQL host `127.0.0.1`) so both environments work without conflicts. The frontend container installs npm packages and starts Vite.
-
-To (re)seed demo data:
-
-```bash
-docker compose exec backend php artisan migrate:fresh --seed --force
-```
-
-## Local development (without Docker)
-
-### Backend
+## Demarrage rapide
 
 ```bash
 cd backend
 composer install
+npm install
 cp .env.example .env
-php artisan key:generate
-```
-
-Configure MySQL in `backend/.env`:
-
-```dotenv
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=pos
-DB_USERNAME=pos
-DB_PASSWORD=pos
-```
-
-Then:
-
-```bash
 php artisan migrate:fresh --seed
-php artisan storage:link
+npm run build
 php artisan serve
 ```
 
-API available at `http://localhost:8000/api`.
+Ouvrir `http://127.0.0.1:8000`.
 
-### Frontend
+Comptes de demonstration :
 
-```bash
-cd frontend
-npm install
-cp .env.example .env
-npm run dev
-```
+| Role | Email | Mot de passe |
+|---|---|---|
+| Administrateur | `admin@sellio.test` | `admin12345` |
+| Caissier | `cashier@sellio.test` | `cashier123` |
+| Gestionnaire de stock | `stock@sellio.test` | `stock12345` |
+| Client | `/register` | — |
 
-`frontend/.env` should contain:
+## Les 4 acteurs
 
-```dotenv
-VITE_API_URL=http://localhost:8000
-```
+- **Admin** : supervision, catalogue, utilisateurs, stock, ventes, journaux, parametres, graphiques.
+- **Caissier** : tableau de bord, POS avec panier et scanner, ventes, ticket et facture.
+- **Gestionnaire de stock** : produits, categories, mouvements, alertes de rupture, demandes.
+- **Client** : catalogue, achats, factures, profil et mot de passe.
 
-Frontend available at `http://localhost:5173`.
+Chaque acteur possede son propre dashboard et ses acces sont controles cote serveur via middleware Laravel.
 
-## Project structure
+Les prix et totaux sont affiches en **MAD** (dirham marocain, 2 decimales). Le logo SELLIO est agrandi dans l'administration et le bouton « Ajouter » n'est plus duplique sur les pages produits/categories.
 
-```text
-pos-project/
-├── backend/
-│   ├── app/
-│   │   ├── Http/Controllers/       # Auth + cashier + Admin* controllers
-│   │   ├── Http/Middleware/RoleMiddleware.php
-│   │   ├── Models/                 # All Eloquent models
-│   │   └── Services/               # SaleService, ReceiptService, ReportService, PdfDocumentService
-│   ├── database/
-│   │   ├── migrations/             # Full schema
-│   │   ├── seeders/                # Demo data
-│   │   └── factories/
-│   ├── routes/api.php
-│   └── config/sanctum.php
-├── frontend/
-│   └── src/
-│       ├── components/{ui,layout,pos,admin,charts}
-│       ├── context/{AuthContext,CartContext,ThemeContext,I18nContext}
-│       ├── hooks/
-│       ├── i18n/translations.js
-│       ├── pages/{auth,admin,cashier,client,shared}
-│       ├── routes/{AppRoutes,ProtectedRoute}
-│       ├── services/api.js
-│       ├── styles/index.css
-│       └── utils/{format,roles}.js
-├── images/                         # Sellio brand assets
-└── docs/
-    ├── api-routes.md
-    ├── database-schema.sql
-    ├── diagrams.md
-    ├── mockups.md
-    └── report.md
-```
-
-## Design rules
-
-Only these colour families are used (plus white and their shades):
-
-- Primary blue `#2563EB`
-- Dark slate `#0F172A`
-- Light gray `#F1F5F9`
-
-Login uses an animated gradient and floating blurred blobs. App screens and tables use a plain background. Animations are subtle and disabled when `prefers-reduced-motion` is set.
-
-## Useful commands
+## Qualite et verification
 
 ```bash
-# Backend
-php artisan migrate:fresh --seed          # reset + demo data
-php artisan route:list --path=api         # list API routes
-
-# Frontend
-npm run build                             # production build
-npm run lint                              # oxlint
+cd backend
+php artisan test     # 30 tests, 229 assertions
+npm run build        # assets Tailwind / Font Awesome
+php artisan route:list
 ```
+
+Voir `backend/README.md` pour l'architecture complete, la matrice des permissions, le schema de base de donnees et le depannage.
+
+## Etat
+
+Phases 1 a 4 terminees (analyse, backend, frontend Blade, tests/documentation). Les modifications ne sont pas commitees.

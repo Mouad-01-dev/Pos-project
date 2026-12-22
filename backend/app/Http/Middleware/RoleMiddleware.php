@@ -4,34 +4,32 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 class RoleMiddleware
 {
     /**
-     * Allow only the listed roles. Also blocks deactivated accounts.
-     *
-     * @param  Closure(Request): Response  $next
+     * Vérifie le rôle côté serveur : le frontend n'est jamais une protection.
      */
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
         $user = $request->user();
 
         if (! $user) {
-            return response()->json(['message' => 'Unauthenticated.'], Response::HTTP_UNAUTHORIZED);
+            return redirect()->route('login');
         }
 
         if (! $user->is_active) {
-            $user->currentAccessToken()?->delete();
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
 
-            return response()->json(['message' => 'This account has been deactivated.'], Response::HTTP_FORBIDDEN);
+            return redirect()->route('login')->withErrors(['email' => 'Ce compte est désactivé.']);
         }
 
-        if ($roles !== [] && ! in_array($user->role, $roles, true)) {
-            return response()->json([
-                'message' => 'You do not have permission to perform this action.',
-                'required_roles' => $roles,
-            ], Response::HTTP_FORBIDDEN);
+        if (! in_array($user->role?->slug, $roles, true)) {
+            abort(403, 'Accès non autorisé pour votre rôle.');
         }
 
         return $next($request);

@@ -2,121 +2,125 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
+use App\Models\Client;
+use App\Models\Role;
 use App\Models\User;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rules\Password;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Rule;
 
 class AdminUserController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(Request $request)
     {
-        $users = User::query()
-            ->when($request->filled('role'), fn ($query) => $query->where('role', $request->query('role')))
-            ->when($request->filled('search'), fn ($query) => $query->where(function ($q) use ($request) {
-                $term = '%'.$request->query('search').'%';
-                $q->where('name', 'like', $term)->orWhere('email', 'like', $term);
-            }))
-            ->orderBy('name')
-            ->get(['id', 'name', 'email', 'role', 'phone', 'is_active', 'max_discount_percent', 'last_login_at', 'created_at']);
-
-        return response()->json(['data' => $users]);
-    }
-
-    public function store(Request $request): JsonResponse
-    {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'confirmed', Password::defaults()],
-            'phone' => ['nullable', 'string', 'max:30'],
-            'role' => ['required', 'in:'.implode(',', User::ROLES)],
-            'max_discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'is_active' => ['nullable', 'boolean'],
+        $filters = $request->validate([
+            'role' => ['nullable', 'string', 'max:50'],
+            'q' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $data['password'] = Hash::make($data['password']);
+        $query = User::with('role');
+
+        if (! empty($filters['role'])) {
+            $query->whereHas('role', fn ($q) => $q->where('slug', $filters['role']));
+        }
+
+        if (! empty($filters['q'])) {
+            $term = '%'.$filters['q'].'%';
+            $query->where(fn ($q) => $q->where('name', 'like', $term)->orWhere('email', 'like', $term));
+        }
+
+        $users = $query->latest()->paginate(15)->withQueryString();
+        $roles = Role::orderBy('name')->get();
+
+        return view('admin.users.index', compact('users', 'roles'));
+    }
+
+    public function create()
+    {
+        $roles = Role::orderBy('name')->get();
+        $user = new User;
+
+        return view('admin.users.form', compact('roles', 'user'));
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'email' => ['required', 'email', 'max:150', 'unique:users,email'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'role_id' => ['required', 'exists:roles,id'],
+            'password' => ['required', 'string', 'min:8'],
+            'is_active' => ['boolean'],
+        ]);
+
+        $data['is_active'] = $request->has('is_active') ? $request->boolean('is_active') : true;
         $user = User::create($data);
+        $this->syncClientProfile($user);
 
-        return response()->json([
-            'message' => 'User created successfully.',
-            'data' => $user,
-        ], 201);
+        ActivityLog::record('user.create', 'utilisateurs', 'Création de '.$user->email);
+
+        return redirect()->route('admin.users.index')->with('success', 'Utilisateur créé avec succès.');
     }
 
-    public function update(Request $request, User $user): JsonResponse
+    public function edit(User $user)
+    {
+        $roles = Role::orderBy('name')->get();
+
+        return view('admin.users.form', compact('roles', 'user'));
+    }
+
+    public function update(Request $request, User $user)
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email,'.$user->id],
-            'password' => ['nullable', 'confirmed', Password::defaults()],
+            'name' => ['required', 'string', 'max:100'],
+            'email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')->ignore($user->id)],
             'phone' => ['nullable', 'string', 'max:30'],
-            'role' => ['required', 'in:'.implode(',', User::ROLES)],
-            'max_discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'is_active' => ['nullable', 'boolean'],
+            'role_id' => ['required', 'exists:roles,id'],
+            'password' => ['nullable', 'string', 'min:8'],
+            'is_active' => ['boolean'],
         ]);
 
-        if ($user->is($request->user()) && $data['role'] !== User::ROLE_ADMIN) {
-            throw ValidationException::withMessages([
-                'role' => ['You cannot remove your own administrator role.'],
-            ]);
-        }
+        $data['is_active'] = $request->has('is_active') ? $request->boolean('is_active') : $user->is_active;
 
-        if ($user->is($request->user()) && array_key_exists('is_active', $data) && ! $data['is_active']) {
-            throw ValidationException::withMessages([
-                'is_active' => ['You cannot deactivate your own account.'],
-            ]);
-        }
-
-        if (! empty($data['password'])) {
-            $data['password'] = Hash::make($data['password']);
-        } else {
+        if (empty($data['password'])) {
             unset($data['password']);
         }
 
         $user->update($data);
+        $this->syncClientProfile($user);
 
-        return response()->json([
-            'message' => 'User updated successfully.',
-            'data' => $user->fresh(),
-        ]);
+        ActivityLog::record('user.update', 'utilisateurs', 'Modification de '.$user->email);
+
+        return redirect()->route('admin.users.index')->with('success', 'Utilisateur mis à jour.');
     }
 
-    public function deactivate(Request $request, User $user): JsonResponse
+    public function destroy(User $user)
     {
-        if ($user->is($request->user())) {
-            throw ValidationException::withMessages(['user' => ['You cannot deactivate your own account.']]);
+        if ($user->id === auth()->id()) {
+            return back()->with('error', 'Vous ne pouvez pas supprimer votre propre compte.');
         }
 
-        $user->update(['is_active' => false]);
-        $user->tokens()->delete();
-
-        return response()->json(['message' => 'User deactivated and sessions revoked.', 'data' => $user->fresh()]);
-    }
-
-    public function activate(User $user): JsonResponse
-    {
-        $user->update(['is_active' => true]);
-
-        return response()->json(['message' => 'User reactivated.', 'data' => $user->fresh()]);
-    }
-
-    public function destroy(Request $request, User $user): JsonResponse
-    {
-        if ($user->is($request->user())) {
-            throw ValidationException::withMessages(['user' => ['You cannot delete your own account.']]);
+        if ($user->sales()->exists() || $user->stockMovements()->exists()) {
+            return back()->with('error', 'Ce compte est lié à des ventes ou des mouvements de stock.');
         }
 
-        if ($user->sales()->exists() || $user->purchaseOrders()->exists() || $user->registerShifts()->exists()) {
-            throw ValidationException::withMessages([
-                'user' => ['This user has sales, orders or register shifts and cannot be deleted. Deactivate them instead.'],
-            ]);
-        }
-
+        ActivityLog::record('user.delete', 'utilisateurs', 'Suppression de '.$user->email);
+        $user->client()->delete();
         $user->delete();
 
-        return response()->json(['message' => 'User deleted successfully.']);
+        return redirect()->route('admin.users.index')->with('success', 'Utilisateur supprimé.');
+    }
+
+    private function syncClientProfile(User $user): void
+    {
+        $role = Role::findOrFail($user->role_id);
+
+        if ($role->slug === Role::CLIENT) {
+            Client::firstOrCreate(
+                ['user_id' => $user->id],
+                ['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone]
+            );
+        }
     }
 }
